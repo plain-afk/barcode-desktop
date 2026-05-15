@@ -1,6 +1,6 @@
 {
   "name": "barcode-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Professional desktop barcode manager with 70+ barcode types, JSON database, and PNG export",
   "main": "src-electron/main.js",
   "author": "Barcode Manager Team",
@@ -13,7 +13,7 @@
     "build:renderer": "vite build",
     "build:main": "electron-builder --dir",
     "build": "npm run build:renderer",
-    "dist": "electron-builder",
+    "dist": "npm run build && electron-builder",
     "start": "electron .",
     "rebuild": "npx electron-rebuild",
     "postinstall": "electron-builder install-app-deps"
@@ -28,7 +28,7 @@
     "@vitejs/plugin-react": "^4.2.1",
     "autoprefixer": "^10.4.14",
     "electron": "^26.0.0",
-    "electron-builder": "^24.0.0",
+    "electron-builder": "^24.13.3",
     "electron-rebuild": "^3.2.9",
     "postcss": "^8.4.21",
     "react": "^18.2.0",
@@ -70,11 +70,15 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "publisherName": "Barcode Manager Team",
@@ -97,7 +101,10 @@
       "category": "public.app-category.productivity"
     },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "category": "Office"
     }
   }

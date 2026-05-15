@@ -52,59 +52,26 @@ function saveDB() {
 }
 
 function createWindow() {
-  const win = new BrowserWindow({
-    width: 1100,
-    height: 720,
+  const mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      contextIsolation: true
     }
-  })
+  });
 
-  if (isDev) {
-    win.loadURL('http://localhost:5173')
-    win.webContents.openDevTools()
+  const isDevEnvironment = !app.isPackaged; 
+
+  if (isDevEnvironment) {
+    // Kapag nagko-code ka (npm run dev)
+    mainWindow.loadURL('http://localhost:5173');
+    mainWindow.webContents.openDevTools();
   } else {
-    // Try multiple possible paths for the index.html file
-    const possiblePaths = [
-      path.join(__dirname, '..', 'dist', 'index.html'),
-      path.join(__dirname, 'dist', 'index.html'),
-      path.join(process.resourcesPath, 'app', 'dist', 'index.html'),
-      path.join(process.resourcesPath, 'dist', 'index.html')
-    ]
-    
-    let indexPath = null
-    for (const tryPath of possiblePaths) {
-      if (fs.existsSync(tryPath)) {
-        indexPath = tryPath
-        break
-      }
-    }
-    
-    if (indexPath) {
-      console.log('Loading index.html from:', indexPath)
-      win.loadFile(indexPath)
-    } else {
-      console.error('Could not find index.html. Checked paths:')
-      possiblePaths.forEach(p => console.error(' -', p, 'exists:', fs.existsSync(p)))
-      console.error('__dirname:', __dirname)
-      console.error('process.resourcesPath:', process.resourcesPath)
-      
-      // Load a simple error page
-      win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(`
-        <!DOCTYPE html>
-        <html>
-          <head><title>Error</title></head>
-          <body>
-            <h1>Application Error</h1>
-            <p>Could not load the application files.</p>
-            <p>Paths checked:</p>
-            <ul>${possiblePaths.map(p => '<li>' + p + '</li>').join('')}</ul>
-          </body>
-        </html>
-      `))
-    }
+    // Kapag naging .exe na, dito kukuha ng files
+    // Gumamit ng '../dist' dahil nasa loob ng src-electron folder ang main.js
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
 }
 
@@ -821,3 +788,54 @@ function calculateUPCACheckDigit(code11) {
   }
   return ((10 - (sum % 10)) % 10).toString()
 }
+// ============ PRINT MANAGEMENT ============
+ipcMain.handle('print-labels', async (event, imagesArray) => {
+  try {
+    // Gagawa tayo ng invisible na window para mag-print sa background
+    const printWin = new BrowserWindow({ show: false });
+    
+    // FIX 1: Inayos ang HTML. Inalis ang 100vh at flex para hindi i-stretch ang image.
+    // 'display: block' at 'width: 100%' para sumunod sa eksaktong sukat ng papel.
+    const imagesHtml = imagesArray.map(img => `
+      <div style="page-break-after: always; margin: 0; padding: 0;">
+        <img src="${img}" style="width: 100%; display: block;" />
+      </div>
+    `).join('');
+    
+    const html = `
+      <html>
+        <head>
+          <style>
+            /* Tinatanggal ang page margins sa CSS level */
+            @page { margin: 0px; size: auto; } 
+            body { margin: 0px; padding: 0px; background: white; }
+          </style>
+        </head>
+        <body>${imagesHtml}</body>
+      </html>
+    `;
+    
+    // I-load ang HTML sa invisible window
+    await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    
+    // Hintayin matapos mag-print bago i-close
+    return new Promise((resolve) => {
+      printWin.webContents.print({ 
+        silent: false, // Gawing true kung gusto mong dumiretso sa default printer nang walang popup
+        printBackground: true,
+        // FIX 2: ITO ANG PINAKAMAHALAGA PARA HINDI LUMAGPAS SA BATCH PRINTING!
+        // Pinipilit nito ang Electron na wag magdagdag ng sarili niyang invisible margins.
+        margins: {
+          marginType: 'none'
+        }
+      }, (success, failureReason) => {
+        printWin.close();
+        if (!success) console.error('Print failed:', failureReason);
+        resolve(success);
+      });
+    });
+  } catch (err) {
+    console.error('Printing error:', err);
+    return false;
+  }
+});

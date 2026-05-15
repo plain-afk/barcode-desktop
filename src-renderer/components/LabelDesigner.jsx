@@ -63,7 +63,20 @@ const LabelDesigner = () => {
     sequenceTotal: 10,
     sequencePrefix: 'Box ',
     sequenceX: 0, // Idagdag ito para sa Left/Right
-    sequenceY: 0  // Idagdag ito para sa Up/Down
+    sequenceY: 0,  // Idagdag ito para sa Up/Down
+    lockedElements: {
+      company: false,
+      title: false,
+      subtitle: false,
+      customFields: false,
+      barcode: false,
+      qrcode: false,
+      sequence: false
+    },
+    companyOffset: { x: 0, y: 0 },
+    titleOffset: { x: 0, y: 0 },
+    subtitleOffset: { x: 0, y: 0 },
+    customFieldsOffset: { x: 0, y: 0 }
   })
 
   const [selectedTemplate, setSelectedTemplate] = useState('standard')
@@ -85,6 +98,13 @@ const LabelDesigner = () => {
   const [showPrintModal, setShowPrintModal] = useState(false)
   const [previewImages, setPreviewImages] = useState([]) // Ginawa nating Array
   const [isPreparingPreview, setIsPreparingPreview] = useState(false) // Bagong loading state
+  const hitBoxes = useRef({}) // Dito natin isesave ang x, y, width, at height ng bawat element
+  const [dragState, setDragState] = useState({
+    isDragging: false,
+    target: null, // Pwedeng 'barcode', 'qrcode', o 'sequence'
+    startX: 0,
+    startY: 0
+  })
 
   // Helper functions
   const updateFontSetting = (fontType, property, value) => {
@@ -226,7 +246,16 @@ const LabelDesigner = () => {
       
       // I-draw gamit ang bagong coordinates
       ctx.fillText(seqText, seqX, seqY)
-    }
+
+      // ✅ DAPAT NASA LOOB NG IF STATEMENT ANG HITBOX CALCULATION
+      const textWidth = ctx.measureText(seqText).width;
+      hitBoxes.current.sequence = { 
+        x: seqX - textWidth, // minus dahil text-align: right
+        y: seqY - 14,        // rough estimate ng height ng text
+        w: textWidth, 
+        h: 18 
+      };
+    } // ✅ DITO ANG TAMANG CLOSING BRACE
 
     let currentY = styleSettings.padding + 10
 
@@ -236,7 +265,12 @@ const LabelDesigner = () => {
       ctx.fillStyle = companyFont.color
       ctx.font = `${companyFont.weight} ${companyFont.size}px ${companyFont.family}`
       ctx.textAlign = 'left'
-      ctx.fillText(labelConfig.companyName, styleSettings.padding, currentY)
+      
+      const cx = styleSettings.padding + (labelConfig.companyOffset?.x || 0)
+      const cy = currentY + (labelConfig.companyOffset?.y || 0)
+      ctx.fillText(labelConfig.companyName, cx, cy)
+      
+      hitBoxes.current.company = { x: cx, y: cy - companyFont.size, w: ctx.measureText(labelConfig.companyName).width, h: companyFont.size + 5 }
       currentY += companyFont.size + 15
     }
 
@@ -245,8 +279,17 @@ const LabelDesigner = () => {
     ctx.fillStyle = titleFont.color
     ctx.font = `${titleFont.weight} ${titleFont.size}px ${titleFont.family}`
     ctx.textAlign = styleSettings.textAlign
-    const titleX = styleSettings.textAlign === 'center' ? width / 2 : styleSettings.padding
-    ctx.fillText(labelConfig.title, titleX, currentY + titleFont.size)
+    
+    const baseTitleX = styleSettings.textAlign === 'center' ? width / 2 : styleSettings.padding
+    const tx = baseTitleX + (labelConfig.titleOffset?.x || 0)
+    const ty = currentY + titleFont.size + (labelConfig.titleOffset?.y || 0)
+    ctx.fillText(labelConfig.title, tx, ty)
+    
+    const titleWidth = ctx.measureText(labelConfig.title).width
+    hitBoxes.current.title = { 
+      x: styleSettings.textAlign === 'center' ? tx - (titleWidth / 2) : tx, 
+      y: ty - titleFont.size, w: titleWidth, h: titleFont.size + 5 
+    }
     currentY += titleFont.size + 15
 
     // Draw subtitle if available
@@ -254,8 +297,17 @@ const LabelDesigner = () => {
       const subtitleFont = fontSettings.subtitleFont
       ctx.fillStyle = subtitleFont.color
       ctx.font = `${subtitleFont.weight} ${subtitleFont.size}px ${subtitleFont.family}`
-      const subtitleX = styleSettings.textAlign === 'center' ? width / 2 : styleSettings.padding
-      ctx.fillText(labelConfig.subtitle, subtitleX, currentY + subtitleFont.size)
+      
+      const baseSubX = styleSettings.textAlign === 'center' ? width / 2 : styleSettings.padding
+      const sx = baseSubX + (labelConfig.subtitleOffset?.x || 0)
+      const sy = currentY + subtitleFont.size + (labelConfig.subtitleOffset?.y || 0)
+      ctx.fillText(labelConfig.subtitle, sx, sy)
+      
+      const subWidth = ctx.measureText(labelConfig.subtitle).width
+      hitBoxes.current.subtitle = { 
+        x: styleSettings.textAlign === 'center' ? sx - (subWidth / 2) : sx, 
+        y: sy - subtitleFont.size, w: subWidth, h: subtitleFont.size + 5 
+      }
       currentY += subtitleFont.size + 15
     }
 
@@ -265,13 +317,35 @@ const LabelDesigner = () => {
     ctx.font = `${fieldFont.weight} ${fieldFont.size}px ${fieldFont.family}`
     ctx.textAlign = 'left'
     
+    let cfStartY = currentY
+    let maxCfWidth = 0
+    let cfCount = 0
+
     labelConfig.customFields.forEach(field => {
       if (field.label && field.value) {
-        ctx.fillText(field.label, styleSettings.padding, currentY + fieldFont.size)
-        ctx.fillText(field.value, styleSettings.padding + 120, currentY + fieldFont.size)
+        const fx = styleSettings.padding + (labelConfig.customFieldsOffset?.x || 0)
+        const fy = currentY + fieldFont.size + (labelConfig.customFieldsOffset?.y || 0)
+        
+        ctx.fillText(field.label, fx, fy)
+        ctx.fillText(field.value, fx + 120, fy)
+        
+        // Measure width for the hitbox
+        const totalWidth = 120 + ctx.measureText(field.value).width
+        if (totalWidth > maxCfWidth) maxCfWidth = totalWidth
+        
         currentY += styleSettings.lineSpacing
+        cfCount++
       }
     })
+
+    if (cfCount > 0) {
+      hitBoxes.current.customFields = {
+        x: styleSettings.padding + (labelConfig.customFieldsOffset?.x || 0),
+        y: cfStartY + (labelConfig.customFieldsOffset?.y || 0),
+        w: maxCfWidth,
+        h: (cfCount * styleSettings.lineSpacing)
+      }
+    }
 
     currentY += 20
 
@@ -320,6 +394,12 @@ const LabelDesigner = () => {
           
           ctx.drawImage(qrCanvas, qrX, qrY, qrSettings.width, qrSettings.height)
           // Don't add to currentY since QR code is positioned independently
+          hitBoxes.current.qrcode = { 
+            x: qrX, 
+            y: qrY, 
+            w: qrSettings.width, 
+            h: qrSettings.height 
+          };
         }
       } catch (error) {
         console.error('Error generating QR code:', error)
@@ -340,6 +420,13 @@ const LabelDesigner = () => {
         
         ctx.drawImage(barcodeCanvas, barcodeX, barcodeY, targetWidth, targetHeight)
         currentY += targetHeight + 10 + (labelConfig.barcodeSettings.y || 0)
+        hitBoxes.current.barcode = { 
+          x: barcodeX, 
+          y: barcodeY, 
+          w: targetWidth, 
+          // Idagdag ang text height kung naka-enable ang text
+          h: targetHeight + (labelConfig.barcodeSettings.showText ? 25 : 0) 
+        };
         
         // Draw barcode text if enabled
         if (labelConfig.barcodeSettings.showText) {
@@ -584,15 +671,34 @@ File: ${fileName}`
 
     setShowPrintModal(true)
 
+    // ITO ANG FIX PARA HINDI LUMAGPAS: I-convert ang virtual canvas size (e.g. 400x300)
+    // papunta sa EXACT printer dots (e.g. 203 DPI) para sumakto sa millimeter ng papel.
+    const createExactPrinterImage = (sourceCanvas) => {
+      // Kunin natin ang MM ng papel na sinelect ng user based sa exportDPI
+      const scaleFactor = exportDPI / 96; // I-scale natin sa tamang DPI ng printer
+      const printCanvas = document.createElement('canvas');
+      
+      // I-set ang exact pixel size para sa printer
+      printCanvas.width = Math.round(sourceCanvas.width * scaleFactor);
+      printCanvas.height = Math.round(sourceCanvas.height * scaleFactor);
+      
+      const pCtx = printCanvas.getContext('2d');
+      // I-draw ang original canvas na naka-scale nang tama sa buong papel
+      pCtx.scale(scaleFactor, scaleFactor);
+      pCtx.drawImage(sourceCanvas, 0, 0);
+      
+      return printCanvas.toDataURL('image/png');
+    }
+
     // Kung hindi naka-sequence, isang papel lang
     if (!labelConfig.isSequenceEnabled) {
-      setPreviewImages([canvas.toDataURL('image/png')])
+      setPreviewImages([createExactPrinterImage(canvas)])
       return;
     }
 
-    // Kung naka-sequence, i-loop at i-generate lahat para sa preview
+    // Kung naka-sequence, i-loop at i-generate lahat
     setIsPreparingPreview(true)
-    setPreviewImages([]) // Linisin ang lumang preview
+    setPreviewImages([]) 
     
     let currentSeq = labelConfig.sequenceCurrent || 1
     const totalSeq = labelConfig.sequenceTotal || 10
@@ -602,18 +708,17 @@ File: ${fileName}`
     for (let i = currentSeq; i <= totalSeq; i++) {
       await new Promise(resolve => {
         setLabelConfig(prev => ({ ...prev, sequenceCurrent: i }))
-        // Delay para gumuhit muna ang canvas bago kunin ang picture
         setTimeout(() => {
           const currentCanvas = canvasRef.current
           if (currentCanvas) {
-            images.push(currentCanvas.toDataURL('image/png'))
+            // Gamitin ang function dito para EXAKTO ang size ng bawat batch
+            images.push(createExactPrinterImage(currentCanvas))
           }
           resolve()
         }, 350) 
       })
     }
 
-    // Ibalik sa original sequence number yung input box
     setLabelConfig(prev => ({ ...prev, sequenceCurrent: originalSeq }))
     setPreviewImages(images)
     setIsPreparingPreview(false)
@@ -686,6 +791,101 @@ File: ${fileName}`
       console.error('Error saving template:', error)
       alert('Error saving template')
     }
+  }
+
+  const handleMouseDown = (e) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+
+    for (const [key, box] of Object.entries(hitBoxes.current)) {
+      if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) {
+        // BAGO: I-check kung naka-lock ang SPECIFIC element na na-click
+        if (labelConfig.lockedElements && labelConfig.lockedElements[key]) {
+          return; // Tumigil dito, wag i-drag dahil naka-lock
+        }
+        setDragState({ isDragging: true, target: key, startX: x, startY: y });
+        return; 
+      }
+    }
+  }
+
+  const handleMouseMove = (e) => {
+    if (!dragState.isDragging || !dragState.target) return;
+
+    const canvas = canvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+
+    // Alamin kung gaano kalayo ang ginilas ng mouse (Delta X at Y)
+    const dx = x - dragState.startX;
+    const dy = y - dragState.startY;
+
+    // I-update ang setting depende kung ano ang hawak
+    if (dragState.target === 'qrcode') {
+      updateQrCodeSettings('x', (labelConfig.qrCodeSettings.x || 0) + dx);
+      updateQrCodeSettings('y', (labelConfig.qrCodeSettings.y || 0) + dy);
+    } else if (dragState.target === 'barcode') {
+      updateBarcodeSettings('x', (labelConfig.barcodeSettings.x || 0) + dx);
+      updateBarcodeSettings('y', (labelConfig.barcodeSettings.y || 0) + dy);
+    } else if (dragState.target === 'sequence') {
+      setLabelConfig(prev => ({ 
+        ...prev, 
+        sequenceX: (prev.sequenceX || 0) + dx, 
+        sequenceY: (prev.sequenceY || 0) + dy 
+      }));
+    }
+    else if (dragState.target === 'company') {
+      setLabelConfig(prev => ({ ...prev, companyOffset: { x: (prev.companyOffset?.x || 0) + dx, y: (prev.companyOffset?.y || 0) + dy }}));
+    } else if (dragState.target === 'title') {
+      setLabelConfig(prev => ({ ...prev, titleOffset: { x: (prev.titleOffset?.x || 0) + dx, y: (prev.titleOffset?.y || 0) + dy }}));
+    } else if (dragState.target === 'subtitle') {
+      setLabelConfig(prev => ({ ...prev, subtitleOffset: { x: (prev.subtitleOffset?.x || 0) + dx, y: (prev.subtitleOffset?.y || 0) + dy }}));
+    } else if (dragState.target === 'customFields') {
+      setLabelConfig(prev => ({ ...prev, customFieldsOffset: { x: (prev.customFieldsOffset?.x || 0) + dx, y: (prev.customFieldsOffset?.y || 0) + dy }}));
+    }
+
+    // I-update ang start reference para sa susunod na galaw
+    setDragState(prev => ({ ...prev, startX: x, startY: y }));
+  }
+
+  const handleMouseUp = () => {
+    setDragState({ isDragging: false, target: null, startX: 0, startY: 0 });
+  }
+  const toggleLock = (elementKey) => {
+    setLabelConfig(prev => ({
+      ...prev,
+      lockedElements: {
+        ...(prev.lockedElements || {}),
+        [elementKey]: !(prev.lockedElements?.[elementKey])
+      }
+    }));
+  }
+
+  // Maliit na button na ilalagay natin sa bawat section
+  const LockButton = ({ elementKey }) => {
+    const isLocked = labelConfig.lockedElements?.[elementKey];
+    return (
+      <button
+        onClick={() => toggleLock(elementKey)}
+        className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+          isLocked ? 'bg-red-100 text-red-700 border border-red-200' : 'bg-gray-100 text-gray-500 border border-gray-200 hover:bg-gray-200'
+        }`}
+        title={isLocked ? "Unlock position" : "Lock position"}
+      >
+        {isLocked ? '🔒 LOCKED' : '🔓 UNLLOCK'}
+      </button>
+    );
   }
 
   useEffect(() => {
@@ -918,6 +1118,7 @@ File: ${fileName}`
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Company Name</label>
+                <LockButton elementKey="company" />
                 <input
                   type="text"
                   value={labelConfig.companyName || ''}
@@ -929,6 +1130,7 @@ File: ${fileName}`
               
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Product Title</label>
+                <LockButton elementKey="title" />
                 <input
                   type="text"
                   value={labelConfig.title || ''}
@@ -940,6 +1142,7 @@ File: ${fileName}`
               
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Subtitle</label>
+                <LockButton elementKey="subtitle" />
                 <input
                   type="text"
                   value={labelConfig.subtitle || ''}
@@ -952,6 +1155,7 @@ File: ${fileName}`
               {/* Product Selection */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Load Product Data</label>
+                <LockButton elementKey="product" />
                 <select
                   value={selectedProduct}
                   onChange={(e) => loadProductData(e.target.value)}
@@ -970,6 +1174,7 @@ File: ${fileName}`
               <div>
                 <div className="flex justify-between items-center mb-2">
                   <label className="block text-sm font-medium text-gray-700">Custom Fields</label>
+                  <LockButton elementKey="customFields" />
                   <button
                     onClick={() => addCustomField()}
                     className="px-2 py-1 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded text-xs font-medium transition-colors"
@@ -1924,7 +2129,11 @@ File: ${fileName}`
               <div className="relative">
                 <canvas
                   ref={canvasRef}
-                  className="max-w-full max-h-full border-2 border-gray-300 bg-white shadow-xl rounded-lg"
+                  onMouseDown={handleMouseDown}
+                  onMouseMove={handleMouseMove}
+                  onMouseUp={handleMouseUp}
+                  onMouseLeave={handleMouseUp}
+                  className={`max-w-full max-h-full border-2 border-gray-300 bg-white shadow-xl rounded-lg ${dragState.isDragging ? 'cursor-grabbing' : 'cursor-default'}`}
                   style={{ maxWidth: '100%', height: 'auto' }}
                 />
                 {/* Ruler guides */}
@@ -2147,7 +2356,7 @@ File: ${fileName}`
             </div>
           </div>
         </div>
-      )}
+      )}  
     </>
   )
 }
