@@ -791,14 +791,12 @@ function calculateUPCACheckDigit(code11) {
 // ============ PRINT MANAGEMENT ============
 ipcMain.handle('print-labels', async (event, imagesArray) => {
   try {
-    // Gagawa tayo ng invisible na window para mag-print sa background
     const printWin = new BrowserWindow({ show: false });
     
-    // FIX 1: Inayos ang HTML. Inalis ang 100vh at flex para hindi i-stretch ang image.
-    // 'display: block' at 'width: 100%' para sumunod sa eksaktong sukat ng papel.
+    // I-layout ang mga images para saktong 80mm
     const imagesHtml = imagesArray.map(img => `
-      <div style="page-break-after: always; margin: 0; padding: 0;">
-        <img src="${img}" style="width: 100%; display: block;" />
+      <div style="page-break-after: always; margin: 0; padding: 0; width: 80mm; height: 80mm; overflow: hidden;">
+        <img src="${img}" style="width: 100%; height: 100%; object-fit: contain; display: block;" />
       </div>
     `).join('');
     
@@ -806,28 +804,26 @@ ipcMain.handle('print-labels', async (event, imagesArray) => {
       <html>
         <head>
           <style>
-            /* Tinatanggal ang page margins sa CSS level */
-            @page { margin: 0px; size: auto; } 
-            body { margin: 0px; padding: 0px; background: white; }
+            /* I-FORCE ANG SAKTONG 8cm x 8cm (80mm) NA SUKAT */
+            @page { margin: 0px; size: 80mm 80mm; } 
+            body { margin: 0px; padding: 0px; background: white; width: 80mm; height: 80mm; }
           </style>
         </head>
         <body>${imagesHtml}</body>
       </html>
     `;
     
-    // I-load ang HTML sa invisible window
     await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
     
-    // Hintayin matapos mag-print bago i-close
     return new Promise((resolve) => {
       printWin.webContents.print({ 
-        silent: false, // Gawing true kung gusto mong dumiretso sa default printer nang walang popup
+        silent: false, 
         printBackground: true,
-        // FIX 2: ITO ANG PINAKAMAHALAGA PARA HINDI LUMAGPAS SA BATCH PRINTING!
-        // Pinipilit nito ang Electron na wag magdagdag ng sarili niyang invisible margins.
         margins: {
           marginType: 'none'
-        }
+        },
+        // EXPLICIT PAPER SIZE PARA SA PRINTER DRIVER (in microns: 80mm * 1000 = 80000)
+        pageSize: { width: 80000, height: 80000 } 
       }, (success, failureReason) => {
         printWin.close();
         if (!success) console.error('Print failed:', failureReason);

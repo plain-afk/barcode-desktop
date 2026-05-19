@@ -6,8 +6,8 @@ import { api } from '../api'
 const LabelDesigner = () => {
   const canvasRef = useRef(null)
   const [labelConfig, setLabelConfig] = useState({
-    width: 400,
-    height: 300,
+    width: 639,  
+    height: 639,
     companyName: 'Barcode Manager',
     title: 'Sample Product',
     subtitle: '',
@@ -24,20 +24,21 @@ const LabelDesigner = () => {
       { label: 'Qty Per Pallet:', value: 'N/A' }
     ],
     fontSettings: {
-      companyFont: { family: 'Arial', size: 18, weight: 'bold', color: '#000000' },
-      titleFont: { family: 'Arial', size: 20, weight: 'bold', color: '#000000' },
-      subtitleFont: { family: 'Arial', size: 14, weight: 'normal', color: '#000000' },
-      fieldFont: { family: 'Arial', size: 12, weight: 'normal', color: '#000000' },
-      barcodeTextFont: { family: 'Arial', size: 14, weight: 'bold', color: '#000000' }
+      companyFont: { family: 'Arial', size: 36, weight: 'bold', color: '#000000' }, // Mula 18 ginawang 36
+      titleFont: { family: 'Arial', size: 48, weight: 'bold', color: '#000000' },   // Mula 20 ginawang 48
+      subtitleFont: { family: 'Arial', size: 28, weight: 'normal', color: '#000000' }, // Mula 14 ginawang 28
+      fieldFont: { family: 'Arial', size: 24, weight: 'normal', color: '#000000' },    // Mula 12 ginawang 24
+      barcodeTextFont: { family: 'Arial', size: 24, weight: 'bold', color: '#000000' }, // Mula 14 ginawang 24
+      sequenceFont: { family: 'Arial', size: 20, weight: 'bold', color: '#000000' },
     },
     styleSettings: {
       backgroundColor: '#FFFFFF',
       borderColor: '#000000',
-      borderWidth: 2,
+      borderWidth: 2, // Pwede mo rin itong gawing 0 kung ayaw mo ng box line sa paligid
       borderStyle: 'solid',
-      padding: 20,
+      padding: 0, // 👈 MULA 20, GAWIN MONG 0 PARA WALA AGAD MARGIN
       textAlign: 'left',
-      lineSpacing: 25
+      lineSpacing: 45,
     },
     barcodeSettings: {
       width: 200,
@@ -105,6 +106,88 @@ const LabelDesigner = () => {
     startX: 0,
     startY: 0
   })
+
+  const [dimensionUnit, setDimensionUnit] = useState('mm'); // Options: 'mm', 'cm', 'in', 'px'
+
+  // Helper function: Convert Pixel to Selected Unit
+  const convertPxToUnit = (px) => {
+    if (dimensionUnit === 'px') return px;
+    if (dimensionUnit === 'in') return (px / exportDPI).toFixed(2);
+    if (dimensionUnit === 'cm') return ((px / exportDPI) * 2.54).toFixed(2);
+    return ((px / exportDPI) * 25.4).toFixed(1); // default is mm
+  };
+
+  // Helper function: Convert Selected Unit back to Pixel for Canvas
+  const convertUnitToPx = (value) => {
+    const num = parseFloat(value) || 0;
+    if (dimensionUnit === 'px') return Math.round(num);
+    if (dimensionUnit === 'in') return Math.round(num * exportDPI);
+    if (dimensionUnit === 'cm') return Math.round((num / 2.54) * exportDPI);
+    return Math.round((num / 25.4) * exportDPI); // default is mm
+  };
+
+  // Auto-Scale Logic para sumabay ang content sa paglaki/pagliit ng papel
+  const autoScaleConfig = (prevConfig, newWidth, newHeight) => {
+    // Kumuha ng multiplier ratio
+    let scale = 1;
+    if (newWidth !== prevConfig.width) {
+      scale = newWidth / prevConfig.width;
+    } else if (newHeight !== prevConfig.height) {
+      scale = newHeight / prevConfig.height;
+    }
+
+    if (scale === 1) return { ...prevConfig, width: newWidth, height: newHeight }; // Walang nagbago
+
+    // Helper functions para sa computation
+    const safeScale = (val) => Math.max(1, Math.round(val * scale)); // Bawal mag 0
+    const roundScale = (val) => Math.round(val * scale); // Pwede mag 0 (para sa padding at positions)
+
+    return {
+      ...prevConfig,
+      width: newWidth,
+      height: newHeight,
+      fontSettings: {
+        ...prevConfig.fontSettings,
+        companyFont: { ...prevConfig.fontSettings.companyFont, size: safeScale(prevConfig.fontSettings.companyFont.size) },
+        titleFont: { ...prevConfig.fontSettings.titleFont, size: safeScale(prevConfig.fontSettings.titleFont.size) },
+        subtitleFont: { ...prevConfig.fontSettings.subtitleFont, size: safeScale(prevConfig.fontSettings.subtitleFont.size) },
+        fieldFont: { ...prevConfig.fontSettings.fieldFont, size: safeScale(prevConfig.fontSettings.fieldFont.size) },
+        barcodeTextFont: { ...prevConfig.fontSettings.barcodeTextFont, size: safeScale(prevConfig.fontSettings.barcodeTextFont?.size || 14) },
+        sequenceFont: { ...prevConfig.fontSettings.sequenceFont, size: safeScale(prevConfig.fontSettings.sequenceFont?.size || 20) }
+      },
+      styleSettings: {
+        ...prevConfig.styleSettings,
+        padding: roundScale(prevConfig.styleSettings.padding),
+        lineSpacing: safeScale(prevConfig.styleSettings.lineSpacing),
+        borderWidth: roundScale(prevConfig.styleSettings.borderWidth)
+      },
+      barcodeSettings: {
+        ...prevConfig.barcodeSettings,
+        width: safeScale(prevConfig.barcodeSettings.width),
+        height: safeScale(prevConfig.barcodeSettings.height),
+        x: roundScale(prevConfig.barcodeSettings.x || 0),
+        y: roundScale(prevConfig.barcodeSettings.y || 0)
+      },
+      qrCodeSettings: {
+        ...prevConfig.qrCodeSettings,
+        width: safeScale(prevConfig.qrCodeSettings.width),
+        height: safeScale(prevConfig.qrCodeSettings.height),
+        x: roundScale(prevConfig.qrCodeSettings.x || 0),
+        y: roundScale(prevConfig.qrCodeSettings.y || 0)
+      },
+      photoSettings: {
+        ...prevConfig.photoSettings,
+        width: safeScale(prevConfig.photoSettings.width),
+        height: safeScale(prevConfig.photoSettings.height)
+      },
+      companyOffset: { x: roundScale(prevConfig.companyOffset?.x || 0), y: roundScale(prevConfig.companyOffset?.y || 0) },
+      titleOffset: { x: roundScale(prevConfig.titleOffset?.x || 0), y: roundScale(prevConfig.titleOffset?.y || 0) },
+      subtitleOffset: { x: roundScale(prevConfig.subtitleOffset?.x || 0), y: roundScale(prevConfig.subtitleOffset?.y || 0) },
+      customFieldsOffset: { x: roundScale(prevConfig.customFieldsOffset?.x || 0), y: roundScale(prevConfig.customFieldsOffset?.y || 0) },
+      sequenceX: roundScale(prevConfig.sequenceX || 0),
+      sequenceY: roundScale(prevConfig.sequenceY || 0)
+    };
+  };
 
   // Helper functions
   const updateFontSetting = (fontType, property, value) => {
@@ -207,14 +290,27 @@ const LabelDesigner = () => {
     }
   }
 
+  const resetLayout = () => {
+    setLabelConfig(prev => ({
+      ...prev,
+      companyOffset: { x: 0, y: 0 },
+      titleOffset: { x: 0, y: 0 },
+      subtitleOffset: { x: 0, y: 0 },
+      customFieldsOffset: { x: 0, y: 0 },
+      sequenceX: 0,
+      sequenceY: 0,
+      barcodeSettings: { ...prev.barcodeSettings, x: 0, y: 0 },
+      qrCodeSettings: { ...prev.qrCodeSettings, x: 0, y: 0 }
+    }))
+  }
+
   // Render label
   const renderLabel = async () => {
     const canvas = canvasRef.current
     if (!canvas) return
 
     const ctx = canvas.getContext('2d')
-    const { width, height } = labelConfig
-    const { fontSettings, styleSettings } = labelConfig
+    const { width, height, fontSettings, styleSettings } = labelConfig
     
     canvas.width = width
     canvas.height = height
@@ -224,42 +320,38 @@ const LabelDesigner = () => {
     ctx.fillRect(0, 0, width, height)
 
     // Apply border
-    if (styleSettings.borderColor !== '#ffffff') {
+    if (styleSettings.borderColor !== '#ffffff' && styleSettings.borderWidth > 0) {
       ctx.strokeStyle = styleSettings.borderColor
       ctx.lineWidth = styleSettings.borderWidth
-      if (styleSettings.borderStyle === 'dashed') {
-        ctx.setLineDash([5, 5])
-      }
+      if (styleSettings.borderStyle === 'dashed') ctx.setLineDash([5, 5])
       ctx.strokeRect(0, 0, width, height)
       ctx.setLineDash([])
     }
 
+    // 🔥 FIX: Gawing 'top' ang baseline para WALANG patagong ghost margin!
+    ctx.textBaseline = 'top'
+
+    // 1. BATCH / SEQUENCE NUMBER
     if (labelConfig.isSequenceEnabled) {
+      const seqFont = fontSettings.sequenceFont || { family: 'Arial', size: 20, weight: 'bold', color: '#000000' }
       const seqText = `${labelConfig.sequencePrefix || ''}${labelConfig.sequenceCurrent || 1}/${labelConfig.sequenceTotal || 10}`
-      ctx.fillStyle = '#000000' 
-      ctx.font = `bold 14px Arial` 
+      ctx.fillStyle = seqFont.color
+      ctx.font = `${seqFont.weight} ${seqFont.size}px ${seqFont.family}`
       ctx.textAlign = 'right'
       
-      // I-calculate ang final position kasama ang custom X at Y movements
       const seqX = (width - styleSettings.padding) + (labelConfig.sequenceX || 0)
-      const seqY = (styleSettings.padding + 12) + (labelConfig.sequenceY || 0)
+      const seqY = styleSettings.padding + (labelConfig.sequenceY || 0)
       
-      // I-draw gamit ang bagong coordinates
       ctx.fillText(seqText, seqX, seqY)
 
-      // ✅ DAPAT NASA LOOB NG IF STATEMENT ANG HITBOX CALCULATION
       const textWidth = ctx.measureText(seqText).width;
-      hitBoxes.current.sequence = { 
-        x: seqX - textWidth, // minus dahil text-align: right
-        y: seqY - 14,        // rough estimate ng height ng text
-        w: textWidth, 
-        h: 18 
-      };
-    } // ✅ DITO ANG TAMANG CLOSING BRACE
+      hitBoxes.current.sequence = { x: seqX - textWidth, y: seqY, w: textWidth, h: seqFont.size + 4 };
+    }
 
-    let currentY = styleSettings.padding + 10
+    // 🔥 FIX: Magsisimula tayo eksakto kung ano ang padding. Pag 0 ang padding, 0 px talaga sa taas!
+    let currentY = styleSettings.padding
 
-    // Draw company name
+    // 2. COMPANY NAME
     if (labelConfig.companyName) {
       const companyFont = fontSettings.companyFont
       ctx.fillStyle = companyFont.color
@@ -270,29 +362,28 @@ const LabelDesigner = () => {
       const cy = currentY + (labelConfig.companyOffset?.y || 0)
       ctx.fillText(labelConfig.companyName, cx, cy)
       
-      hitBoxes.current.company = { x: cx, y: cy - companyFont.size, w: ctx.measureText(labelConfig.companyName).width, h: companyFont.size + 5 }
-      currentY += companyFont.size + 15
+      hitBoxes.current.company = { x: cx, y: cy, w: ctx.measureText(labelConfig.companyName).width, h: companyFont.size + 4 }
+      currentY += companyFont.size + (styleSettings.lineSpacing * 0.5)
     }
 
-    // Draw title
-    const titleFont = fontSettings.titleFont
-    ctx.fillStyle = titleFont.color
-    ctx.font = `${titleFont.weight} ${titleFont.size}px ${titleFont.family}`
-    ctx.textAlign = styleSettings.textAlign
-    
-    const baseTitleX = styleSettings.textAlign === 'center' ? width / 2 : styleSettings.padding
-    const tx = baseTitleX + (labelConfig.titleOffset?.x || 0)
-    const ty = currentY + titleFont.size + (labelConfig.titleOffset?.y || 0)
-    ctx.fillText(labelConfig.title, tx, ty)
-    
-    const titleWidth = ctx.measureText(labelConfig.title).width
-    hitBoxes.current.title = { 
-      x: styleSettings.textAlign === 'center' ? tx - (titleWidth / 2) : tx, 
-      y: ty - titleFont.size, w: titleWidth, h: titleFont.size + 5 
+    // 3. PRODUCT TITLE
+    if (labelConfig.title) {
+      const titleFont = fontSettings.titleFont
+      ctx.fillStyle = titleFont.color
+      ctx.font = `${titleFont.weight} ${titleFont.size}px ${titleFont.family}`
+      ctx.textAlign = styleSettings.textAlign
+      
+      const baseTitleX = styleSettings.textAlign === 'center' ? width / 2 : styleSettings.padding
+      const tx = baseTitleX + (labelConfig.titleOffset?.x || 0)
+      const ty = currentY + (labelConfig.titleOffset?.y || 0)
+      ctx.fillText(labelConfig.title, tx, ty)
+      
+      const titleWidth = ctx.measureText(labelConfig.title).width
+      hitBoxes.current.title = { x: styleSettings.textAlign === 'center' ? tx - (titleWidth / 2) : tx, y: ty, w: titleWidth, h: titleFont.size + 4 }
+      currentY += titleFont.size + (styleSettings.lineSpacing * 0.5)
     }
-    currentY += titleFont.size + 15
 
-    // Draw subtitle if available
+    // 4. SUBTITLE
     if (labelConfig.subtitle) {
       const subtitleFont = fontSettings.subtitleFont
       ctx.fillStyle = subtitleFont.color
@@ -300,18 +391,15 @@ const LabelDesigner = () => {
       
       const baseSubX = styleSettings.textAlign === 'center' ? width / 2 : styleSettings.padding
       const sx = baseSubX + (labelConfig.subtitleOffset?.x || 0)
-      const sy = currentY + subtitleFont.size + (labelConfig.subtitleOffset?.y || 0)
+      const sy = currentY + (labelConfig.subtitleOffset?.y || 0)
       ctx.fillText(labelConfig.subtitle, sx, sy)
       
       const subWidth = ctx.measureText(labelConfig.subtitle).width
-      hitBoxes.current.subtitle = { 
-        x: styleSettings.textAlign === 'center' ? sx - (subWidth / 2) : sx, 
-        y: sy - subtitleFont.size, w: subWidth, h: subtitleFont.size + 5 
-      }
-      currentY += subtitleFont.size + 15
+      hitBoxes.current.subtitle = { x: styleSettings.textAlign === 'center' ? sx - (subWidth / 2) : sx, y: sy, w: subWidth, h: subtitleFont.size + 4 }
+      currentY += subtitleFont.size + (styleSettings.lineSpacing * 0.5)
     }
 
-    // Draw custom fields
+    // 5. CUSTOM FIELDS
     const fieldFont = fontSettings.fieldFont
     ctx.fillStyle = fieldFont.color
     ctx.font = `${fieldFont.weight} ${fieldFont.size}px ${fieldFont.family}`
@@ -324,13 +412,16 @@ const LabelDesigner = () => {
     labelConfig.customFields.forEach(field => {
       if (field.label && field.value) {
         const fx = styleSettings.padding + (labelConfig.customFieldsOffset?.x || 0)
-        const fy = currentY + fieldFont.size + (labelConfig.customFieldsOffset?.y || 0)
+        const fy = currentY + (labelConfig.customFieldsOffset?.y || 0)
         
         ctx.fillText(field.label, fx, fy)
-        ctx.fillText(field.value, fx + 120, fy)
         
-        // Measure width for the hitbox
-        const totalWidth = 120 + ctx.measureText(field.value).width
+        const labelWidth = ctx.measureText(field.label).width
+        const valueX = fx + labelWidth + (fieldFont.size * 0.8) // Proportional spacing
+        
+        ctx.fillText(field.value, valueX, fy)
+        
+        const totalWidth = labelWidth + (fieldFont.size * 0.8) + ctx.measureText(field.value).width
         if (totalWidth > maxCfWidth) maxCfWidth = totalWidth
         
         currentY += styleSettings.lineSpacing
@@ -339,110 +430,87 @@ const LabelDesigner = () => {
     })
 
     if (cfCount > 0) {
-      hitBoxes.current.customFields = {
-        x: styleSettings.padding + (labelConfig.customFieldsOffset?.x || 0),
-        y: cfStartY + (labelConfig.customFieldsOffset?.y || 0),
-        w: maxCfWidth,
-        h: (cfCount * styleSettings.lineSpacing)
-      }
+      hitBoxes.current.customFields = { x: styleSettings.padding + (labelConfig.customFieldsOffset?.x || 0), y: cfStartY + (labelConfig.customFieldsOffset?.y || 0), w: maxCfWidth, h: (cfCount * styleSettings.lineSpacing) }
     }
 
-    currentY += 20
+    if (cfCount > 0) currentY += (styleSettings.lineSpacing * 0.5)
 
-    // Draw product photo if enabled
+    // 6. PHOTO
     if (labelConfig.photoEnabled && labelConfig.productPhoto) {
       try {
         const img = new Image()
         img.onload = () => {
           const photoSettings = labelConfig.photoSettings
           let photoX = styleSettings.padding
-          
-          if (photoSettings.position === 'right') {
-            photoX = width - photoSettings.width - styleSettings.padding
-          } else if (photoSettings.position === 'center') {
-            photoX = (width - photoSettings.width) / 2
-          }
-          
+          if (photoSettings.position === 'right') photoX = width - photoSettings.width - styleSettings.padding
+          else if (photoSettings.position === 'center') photoX = (width - photoSettings.width) / 2
           ctx.drawImage(img, photoX, currentY, photoSettings.width, photoSettings.height)
         }
         img.src = labelConfig.productPhoto
         currentY += labelConfig.photoSettings.height + 15
-      } catch (error) {
-        console.error('Error loading product photo:', error)
-      }
+      } catch (error) { console.error(error) }
     }
 
-    // Generate and draw QR code if enabled
+    // 7. QR CODE
     if (labelConfig.qrCodeEnabled && labelConfig.qrCode) {
       try {
         const qrCanvas = await generateBarcode(labelConfig.qrCode, 'qrcode', labelConfig.qrCodeSettings)
         if (qrCanvas) {
           const qrSettings = labelConfig.qrCodeSettings
-          
-          // Calculate QR code position based on position setting and custom offsets
           let baseQrX = styleSettings.padding
+          if (qrSettings.position === 'right') baseQrX = width - qrSettings.width - styleSettings.padding
+          else if (qrSettings.position === 'center') baseQrX = (width - qrSettings.width) / 2
           
-          if (qrSettings.position === 'right') {
-            baseQrX = width - qrSettings.width - styleSettings.padding
-          } else if (qrSettings.position === 'center') {
-            baseQrX = (width - qrSettings.width) / 2
-          }
-          
-          // Apply custom offsets for precise positioning
           const qrX = baseQrX + (qrSettings.x || 0)
-          const qrY = styleSettings.padding + (qrSettings.y || 0)
+          const qrY = currentY + (qrSettings.y || 0)
           
           ctx.drawImage(qrCanvas, qrX, qrY, qrSettings.width, qrSettings.height)
-          // Don't add to currentY since QR code is positioned independently
-          hitBoxes.current.qrcode = { 
-            x: qrX, 
-            y: qrY, 
-            w: qrSettings.width, 
-            h: qrSettings.height 
-          };
+          hitBoxes.current.qrcode = { x: qrX, y: qrY, w: qrSettings.width, h: qrSettings.height };
         }
-      } catch (error) {
-        console.error('Error generating QR code:', error)
-      }
+      } catch (error) { console.error(error) }
     }
 
-    // Generate and draw barcode
+    // 8. BARCODE
     if (labelConfig.barcode) {
       const barcodeCanvas = await generateBarcode(labelConfig.barcode, labelConfig.barcodeType, labelConfig.barcodeSettings)
       if (barcodeCanvas) {
         const targetWidth = labelConfig.barcodeSettings.width
         const targetHeight = labelConfig.barcodeSettings.height
         
-        // Calculate barcode position with custom offsets
         const baseBarcodeX = (width - targetWidth) / 2
         const barcodeX = baseBarcodeX + (labelConfig.barcodeSettings.x || 0)
-        const barcodeY = currentY + (labelConfig.barcodeSettings.y || 0)
+
+        // 🔥 FIX: I-ANCHOR SA ILALIM (BOTTOM EDGE) 🔥
+        const barcodeFont = fontSettings.barcodeTextFont || { family: 'Arial', size: 14, weight: 'bold', color: '#000000' }
+        const textAllowance = labelConfig.barcodeSettings.showText ? barcodeFont.size + 15 : 0
+        
+        // Kukunin ang height ng papel, ibabawas ang padding, height ng barcode, at allowance ng text
+        const baseBarcodeY = height - targetHeight - textAllowance - styleSettings.padding
+        const barcodeY = baseBarcodeY + (labelConfig.barcodeSettings.y || 0)
         
         ctx.drawImage(barcodeCanvas, barcodeX, barcodeY, targetWidth, targetHeight)
-        currentY += targetHeight + 10 + (labelConfig.barcodeSettings.y || 0)
-        hitBoxes.current.barcode = { 
-          x: barcodeX, 
-          y: barcodeY, 
-          w: targetWidth, 
-          // Idagdag ang text height kung naka-enable ang text
-          h: targetHeight + (labelConfig.barcodeSettings.showText ? 25 : 0) 
-        };
         
-        // Draw barcode text if enabled
         if (labelConfig.barcodeSettings.showText) {
-          const barcodeFont = fontSettings.barcodeTextFont || { family: 'Arial', size: 14, weight: 'bold', color: '#000000' }
           ctx.fillStyle = barcodeFont.color
           ctx.font = `${barcodeFont.weight} ${barcodeFont.size}px ${barcodeFont.family}`
           ctx.textAlign = 'center'
           
-          // Position text with same X offset as barcode
-          const textX = (width / 2) + (labelConfig.barcodeSettings.x || 0)
-          ctx.fillText(labelConfig.barcode, textX, currentY)
-          currentY += 20
+          const textX = barcodeX + (targetWidth / 2)
+          // Ipoposisyon ang text saktong nasa ilalim ng barcode, bago mag-padding
+          const textY = barcodeY + targetHeight + (barcodeFont.size * 0.8) 
+          ctx.fillText(labelConfig.barcode, textX, textY)
         }
+
+        hitBoxes.current.barcode = { 
+          x: barcodeX, 
+          y: barcodeY, 
+          w: targetWidth, 
+          h: targetHeight + textAllowance 
+        };
       }
     }
   }
+
 
   // Load functions
   const loadProducts = async () => {
@@ -609,6 +677,8 @@ File: ${fileName}`
         }
       }))
       setSelectedTemplate(templateKey)
+
+      resetLayout()
     }
   }
 
@@ -652,16 +722,14 @@ File: ${fileName}`
   const setPaperSize = (sizeKey) => {
     if (paperSizes[sizeKey]) {
       const size = paperSizes[sizeKey]
-      // Use widthPx and heightPx from paperSizes, with fallbacks
       const newWidth = size.widthPx || size.width || 400
       const newHeight = size.heightPx || size.height || 300
       
-      setLabelConfig(prev => ({
-        ...prev,
-        width: newWidth,
-        height: newHeight
-      }))
+      // Gagamitin na natin yung Auto-Scale function dito imbes na standard na width at height lang!
+      setLabelConfig(prev => autoScaleConfig(prev, newWidth, newHeight))
       setSelectedPaperSize(sizeKey)
+
+      resetLayout()
     }
   }
 
@@ -1155,7 +1223,6 @@ File: ${fileName}`
               {/* Product Selection */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Load Product Data</label>
-                <LockButton elementKey="product" />
                 <select
                   value={selectedProduct}
                   onChange={(e) => loadProductData(e.target.value)}
@@ -1324,6 +1391,7 @@ File: ${fileName}`
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Barcode Value</label>
+                <LockButton elementKey="barcode" />
                 <textarea
                   value={labelConfig.barcode || ''}
                   onChange={(e) => setLabelConfig(prev => ({ ...prev, barcode: e.target.value }))}
@@ -1498,6 +1566,7 @@ File: ${fileName}`
                 <>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">QR Code Data</label>
+                    <LockButton elementKey="qrcode" />
                     <textarea
                       value={labelConfig.qrCode || ''}
                       onChange={(e) => setLabelConfig(prev => ({ ...prev, qrCode: e.target.value }))}
@@ -1729,152 +1798,233 @@ File: ${fileName}`
 
           {/* Typography Settings */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div className="flex items-center mb-4">
+            <div className="flex items-center mb-5">
               <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center mr-3">
                 <span className="text-green-600">🅰️</span>
               </div>
               <h3 className="text-lg font-semibold text-gray-900">Typography</h3>
             </div>
             
-            <div className="space-y-4">
-              {/* Title Font */}
-              <div className="border border-gray-200 rounded-lg p-3">
-                <h4 className="text-sm font-medium text-gray-800 mb-3">Title Font</h4>
+            <div className="space-y-4 h-[400px] overflow-y-auto pr-2">
+              
+              {/* 1. Company Name Font */}
+              <div className="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                <h4 className="text-sm font-medium text-gray-800 mb-2">Company Name Font</h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={labelConfig.fontSettings.companyFont?.family || 'Arial'}
+                    onChange={(e) => updateFontSetting('companyFont', 'family', e.target.value)}
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
+                  >
+                    <option value="Arial">Arial</option>
+                    <option value="Times New Roman">Times New Roman</option>
+                    <option value="Courier New">Courier New</option>
+                    <option value="Helvetica">Helvetica</option>
+                  </select>
+                  <input
+                    type="number" min="8" max="200"
+                    value={labelConfig.fontSettings.companyFont?.size || 18}
+                    onChange={(e) => updateFontSetting('companyFont', 'size', parseInt(e.target.value))}
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
+                  />
+                  <select
+                    value={labelConfig.fontSettings.companyFont?.weight || 'bold'}
+                    onChange={(e) => updateFontSetting('companyFont', 'weight', e.target.value)}
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="bold">Bold</option>
+                  </select>
+                  <input
+                    type="color"
+                    value={labelConfig.fontSettings.companyFont?.color || '#000000'}
+                    onChange={(e) => updateFontSetting('companyFont', 'color', e.target.value)}
+                    className="w-full h-8 border border-gray-300 rounded cursor-pointer bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* 2. Title Font */}
+              <div className="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                <h4 className="text-sm font-medium text-gray-800 mb-2">Product Title Font</h4>
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={labelConfig.fontSettings.titleFont.family}
                     onChange={(e) => updateFontSetting('titleFont', 'family', e.target.value)}
-                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500"
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
                   >
                     <option value="Arial">Arial</option>
                     <option value="Times New Roman">Times New Roman</option>
                     <option value="Courier New">Courier New</option>
                     <option value="Helvetica">Helvetica</option>
-                    <option value="Georgia">Georgia</option>
-                    <option value="Verdana">Verdana</option>
                   </select>
-                  
                   <input
-                    type="number"
-                    min="8"
-                    max="72"
+                    type="number" min="8" max="200"
                     value={labelConfig.fontSettings.titleFont.size}
                     onChange={(e) => updateFontSetting('titleFont', 'size', parseInt(e.target.value))}
-                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500"
-                    placeholder="Size"
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
                   />
-                  
                   <select
                     value={labelConfig.fontSettings.titleFont.weight}
                     onChange={(e) => updateFontSetting('titleFont', 'weight', e.target.value)}
-                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500"
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
                   >
                     <option value="normal">Normal</option>
                     <option value="bold">Bold</option>
-                    <option value="lighter">Light</option>
-                    <option value="bolder">Extra Bold</option>
                   </select>
-                  
                   <input
                     type="color"
                     value={labelConfig.fontSettings.titleFont.color}
                     onChange={(e) => updateFontSetting('titleFont', 'color', e.target.value)}
-                    className="w-full h-8 border border-gray-300 rounded cursor-pointer"
+                    className="w-full h-8 border border-gray-300 rounded cursor-pointer bg-white"
                   />
                 </div>
               </div>
 
-              {/* Subtitle Font */}
-              <div className="border border-gray-200 rounded-lg p-3">
-                <h4 className="text-sm font-medium text-gray-800 mb-3">Subtitle Font</h4>
+              {/* 3. Subtitle Font */}
+              <div className="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                <h4 className="text-sm font-medium text-gray-800 mb-2">Subtitle Font</h4>
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={labelConfig.fontSettings.subtitleFont.family}
                     onChange={(e) => updateFontSetting('subtitleFont', 'family', e.target.value)}
-                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500"
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
                   >
                     <option value="Arial">Arial</option>
                     <option value="Times New Roman">Times New Roman</option>
                     <option value="Courier New">Courier New</option>
-                    <option value="Helvetica">Helvetica</option>
-                    <option value="Georgia">Georgia</option>
-                    <option value="Verdana">Verdana</option>
                   </select>
-                  
                   <input
-                    type="number"
-                    min="6"
-                    max="48"
+                    type="number" min="6" max="200"
                     value={labelConfig.fontSettings.subtitleFont.size}
                     onChange={(e) => updateFontSetting('subtitleFont', 'size', parseInt(e.target.value))}
-                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500"
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
                   />
-                  
                   <select
                     value={labelConfig.fontSettings.subtitleFont.weight}
                     onChange={(e) => updateFontSetting('subtitleFont', 'weight', e.target.value)}
-                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500"
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
                   >
                     <option value="normal">Normal</option>
                     <option value="bold">Bold</option>
-                    <option value="lighter">Light</option>
-                    <option value="bolder">Extra Bold</option>
                   </select>
-                  
                   <input
                     type="color"
                     value={labelConfig.fontSettings.subtitleFont.color}
                     onChange={(e) => updateFontSetting('subtitleFont', 'color', e.target.value)}
-                    className="w-full h-8 border border-gray-300 rounded cursor-pointer"
+                    className="w-full h-8 border border-gray-300 rounded cursor-pointer bg-white"
                   />
                 </div>
               </div>
 
-              {/* Field Font */}
-              <div className="border border-gray-200 rounded-lg p-3">
-                <h4 className="text-sm font-medium text-gray-800 mb-3">Field Font</h4>
+              {/* 4. Custom Fields Font */}
+              <div className="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                <h4 className="text-sm font-medium text-gray-800 mb-2">Custom Fields Font</h4>
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={labelConfig.fontSettings.fieldFont.family}
                     onChange={(e) => updateFontSetting('fieldFont', 'family', e.target.value)}
-                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500"
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
                   >
                     <option value="Arial">Arial</option>
                     <option value="Times New Roman">Times New Roman</option>
                     <option value="Courier New">Courier New</option>
-                    <option value="Helvetica">Helvetica</option>
-                    <option value="Georgia">Georgia</option>
-                    <option value="Verdana">Verdana</option>
                   </select>
-                  
                   <input
-                    type="number"
-                    min="6"
-                    max="24"
+                    type="number" min="6" max="200"
                     value={labelConfig.fontSettings.fieldFont.size}
                     onChange={(e) => updateFontSetting('fieldFont', 'size', parseInt(e.target.value))}
-                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500"
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
                   />
-                  
                   <select
                     value={labelConfig.fontSettings.fieldFont.weight}
                     onChange={(e) => updateFontSetting('fieldFont', 'weight', e.target.value)}
-                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500"
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
                   >
                     <option value="normal">Normal</option>
                     <option value="bold">Bold</option>
-                    <option value="lighter">Light</option>
-                    <option value="bolder">Extra Bold</option>
                   </select>
-                  
                   <input
                     type="color"
                     value={labelConfig.fontSettings.fieldFont.color}
                     onChange={(e) => updateFontSetting('fieldFont', 'color', e.target.value)}
-                    className="w-full h-8 border border-gray-300 rounded cursor-pointer"
+                    className="w-full h-8 border border-gray-300 rounded cursor-pointer bg-white"
                   />
                 </div>
               </div>
+
+              {/* 5. Barcode Text Font */}
+              <div className="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                <h4 className="text-sm font-medium text-gray-800 mb-2">Barcode Text Font</h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={labelConfig.fontSettings.barcodeTextFont?.family || 'Arial'}
+                    onChange={(e) => updateFontSetting('barcodeTextFont', 'family', e.target.value)}
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
+                  >
+                    <option value="Arial">Arial</option>
+                    <option value="Times New Roman">Times New Roman</option>
+                    <option value="Courier New">Courier New</option>
+                  </select>
+                  <input
+                    type="number" min="6" max="200"
+                    value={labelConfig.fontSettings.barcodeTextFont?.size || 14}
+                    onChange={(e) => updateFontSetting('barcodeTextFont', 'size', parseInt(e.target.value))}
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
+                  />
+                  <select
+                    value={labelConfig.fontSettings.barcodeTextFont?.weight || 'bold'}
+                    onChange={(e) => updateFontSetting('barcodeTextFont', 'weight', e.target.value)}
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="bold">Bold</option>
+                  </select>
+                  <input
+                    type="color"
+                    value={labelConfig.fontSettings.barcodeTextFont?.color || '#000000'}
+                    onChange={(e) => updateFontSetting('barcodeTextFont', 'color', e.target.value)}
+                    className="w-full h-8 border border-gray-300 rounded cursor-pointer bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* 6. Sequence / Batch Number Font */}
+              <div className="border border-gray-200 rounded-lg p-3 bg-gray-50">
+                <h4 className="text-sm font-medium text-gray-800 mb-2">Batch / Sequence Font</h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={labelConfig.fontSettings.sequenceFont?.family || 'Arial'}
+                    onChange={(e) => updateFontSetting('sequenceFont', 'family', e.target.value)}
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
+                  >
+                    <option value="Arial">Arial</option>
+                    <option value="Times New Roman">Times New Roman</option>
+                    <option value="Courier New">Courier New</option>
+                  </select>
+                  <input
+                    type="number" min="6" max="200"
+                    value={labelConfig.fontSettings.sequenceFont?.size || 20}
+                    onChange={(e) => updateFontSetting('sequenceFont', 'size', parseInt(e.target.value))}
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
+                  />
+                  <select
+                    value={labelConfig.fontSettings.sequenceFont?.weight || 'bold'}
+                    onChange={(e) => updateFontSetting('sequenceFont', 'weight', e.target.value)}
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-green-500 bg-white"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="bold">Bold</option>
+                  </select>
+                  <input
+                    type="color"
+                    value={labelConfig.fontSettings.sequenceFont?.color || '#000000'}
+                    onChange={(e) => updateFontSetting('sequenceFont', 'color', e.target.value)}
+                    className="w-full h-8 border border-gray-300 rounded cursor-pointer bg-white"
+                  />
+                </div>
+              </div>
+
             </div>
           </div>
 
@@ -1889,102 +2039,79 @@ File: ${fileName}`
             
             <div className="space-y-4">
               {/* Label Dimensions */}
-              <div className="border border-gray-200 rounded-lg p-3">
-                <h4 className="text-sm font-medium text-gray-800 mb-3">Precise Dimensions</h4>
-                
-                {/* DPI Information */}
-                <div className="mb-3 p-2 bg-blue-50 rounded text-xs text-blue-700">
-                  Current DPI: {exportDPI} | Max Width: {printerConfigs[selectedPrinter]?.maxWidthMm || 'N/A'}mm
+              <div className="border border-gray-200 rounded-lg p-4 bg-blue-50">
+                <div className="flex justify-between items-center mb-3">
+                  <h4 className="text-sm font-bold text-blue-900">Custom Paper Size</h4>
+                  <select
+                    value={dimensionUnit}
+                    onChange={(e) => setDimensionUnit(e.target.value)}
+                    className="px-2 py-1 bg-white border border-blue-300 rounded text-xs font-bold text-blue-700 focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                  >
+                    <option value="mm">Millimeter (mm)</option>
+                    <option value="cm">Centimeter (cm)</option>
+                    <option value="in">Inches (in)</option>
+                    <option value="px">Pixels (px)</option>
+                  </select>
                 </div>
                 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3 mb-3">
                   {/* Width Controls */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-medium text-gray-700">Width</label>
-                    <div className="space-y-1">
-                      <input
-                        type="number"
-                        value={Math.round((labelConfig.width / exportDPI) * 25.4 * 10) / 10} // Convert px to mm
-                        onChange={(e) => {
-                          const mmWidth = parseFloat(e.target.value) || 0
-                          const maxMm = printerConfigs[selectedPrinter]?.maxWidthMm || 200
-                          const validMm = Math.min(mmWidth, maxMm)
-                          const pxWidth = Math.round((validMm / 25.4) * exportDPI)
-                          setLabelConfig(prev => ({ ...prev, width: pxWidth }))
-                        }}
-                        className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-blue-500"
-                        min="10"
-                        max={printerConfigs[selectedPrinter]?.maxWidthMm || 200}
-                        step="0.1"
-                        placeholder="mm"
-                      />
-                      <div className="text-xs text-gray-500">
-                        {Math.round((labelConfig.width / exportDPI) * 100) / 100}" | {labelConfig.width}px
-                      </div>
-                    </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-blue-800">Width ({dimensionUnit})</label>
+                    <input
+                      type="number"
+                      value={convertPxToUnit(labelConfig.width)}
+                      onChange={(e) => {
+                        const newPx = convertUnitToPx(e.target.value);
+                        setLabelConfig(prev => autoScaleConfig(prev, newPx || 10, prev.height));
+                      }}
+                      className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-blue-500 bg-white"
+                      step="any"
+                    />
+                    <div className="text-[10px] text-blue-600 font-mono">Render: {labelConfig.width}px</div>
                   </div>
 
                   {/* Height Controls */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-medium text-gray-700">Height</label>
-                    <div className="space-y-1">
-                      <input
-                        type="number"
-                        value={Math.round((labelConfig.height / exportDPI) * 25.4 * 10) / 10} // Convert px to mm
-                        onChange={(e) => {
-                          const mmHeight = parseFloat(e.target.value) || 0
-                          const maxMm = printerConfigs[selectedPrinter]?.maxLengthMm || 500
-                          const validMm = Math.min(mmHeight, maxMm)
-                          const pxHeight = Math.round((validMm / 25.4) * exportDPI)
-                          setLabelConfig(prev => ({ ...prev, height: pxHeight }))
-                        }}
-                        className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-blue-500"
-                        min="10"
-                        max={printerConfigs[selectedPrinter]?.maxLengthMm || 500}
-                        step="0.1"
-                        placeholder="mm"
-                      />
-                      <div className="text-xs text-gray-500">
-                        {Math.round((labelConfig.height / exportDPI) * 100) / 100}" | {labelConfig.height}px
-                      </div>
-                    </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs font-medium text-blue-800">Height ({dimensionUnit})</label>
+                    <input
+                      type="number"
+                      value={convertPxToUnit(labelConfig.height)}
+                      onChange={(e) => {
+                        const newPx = convertUnitToPx(e.target.value);
+                        setLabelConfig(prev => autoScaleConfig(prev, prev.width, newPx || 10));
+                      }}
+                      className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-blue-500 bg-white"
+                      step="any"
+                    />
+                    <div className="text-[10px] text-blue-600 font-mono">Render: {labelConfig.height}px</div>
                   </div>
                 </div>
 
-                {/* Quick Size Presets */}
-                <div className="mt-3">
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Quick Sizes</label>
-                  <div className="grid grid-cols-2 gap-1">
-                    {Object.entries(paperSizes)
-                      .filter(([key, size]) => size.printer === selectedPrinter || !size.printer)
-                      .slice(0, 4)
-                      .map(([key, size]) => (
-                        <button
-                          key={key}
-                          onClick={() => {
-                            const widthPx = Math.round((size.widthMm / 25.4) * exportDPI)
-                            const heightPx = Math.round((size.heightMm / 25.4) * exportDPI)
-                            setLabelConfig(prev => ({ 
-                              ...prev, 
-                              width: widthPx || size.widthPx || 400, 
-                              height: heightPx || size.heightPx || 300 
-                            }))
-                            setSelectedPaperSize(key)
-                          }}
-                          className="px-2 py-1 text-xs bg-gray-100 hover:bg-gray-200 rounded border text-gray-700 transition-colors"
-                        >
-                          {size.widthMm}×{size.heightMm}mm
-                        </button>
-                      ))}
+                {/* BAGO: Quick Size Buttons */}
+                <div className="pt-3 border-t border-blue-200">
+                  <label className="block text-[10px] font-bold text-blue-800 mb-2 uppercase tracking-wider">Quick Presets</label>
+                  <div className="flex flex-wrap gap-2">
+                    <button 
+                      onClick={() => setLabelConfig(prev => autoScaleConfig(prev, Math.round((80 / 25.4) * exportDPI), Math.round((80 / 25.4) * exportDPI)))}
+                      className="px-2 py-1 bg-white border border-blue-300 text-blue-700 hover:bg-blue-100 rounded text-[10px] font-bold transition-colors"
+                    >
+                      📦 80x80mm (Box)
+                    </button>
+                    <button 
+                      onClick={() => setLabelConfig(prev => autoScaleConfig(prev, Math.round((100 / 25.4) * exportDPI), Math.round((150 / 25.4) * exportDPI)))}
+                      className="px-2 py-1 bg-white border border-blue-300 text-blue-700 hover:bg-blue-100 rounded text-[10px] font-bold transition-colors"
+                    >
+                      🚚 100x150mm (Shipping)
+                    </button>
+                    <button 
+                      onClick={() => setLabelConfig(prev => autoScaleConfig(prev, Math.round((50 / 25.4) * exportDPI), Math.round((25 / 25.4) * exportDPI)))}
+                      className="px-2 py-1 bg-white border border-blue-300 text-blue-700 hover:bg-blue-100 rounded text-[10px] font-bold transition-colors"
+                    >
+                      🏷️ 50x25mm (Tag)
+                    </button>
                   </div>
                 </div>
-
-                {/* Validation Warnings */}
-                {(labelConfig.width / exportDPI) * 25.4 > (printerConfigs[selectedPrinter]?.maxWidthMm || 200) && (
-                  <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded text-xs text-red-700">
-                    ⚠️ Width exceeds printer maximum ({printerConfigs[selectedPrinter]?.maxWidthMm}mm)
-                  </div>
-                )}
               </div>
 
               {/* Colors */}
@@ -2048,14 +2175,15 @@ File: ${fileName}`
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">Padding</label>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Padding (Margin)</label>
                       <input
                         type="number"
-                        min="5"
+                        min="0" /* 👈 ITO YUNG FIX PARA PWEDENG ZERO PADDING */
                         max="50"
                         value={labelConfig.styleSettings.padding}
-                        onChange={(e) => updateStyleSetting('padding', parseInt(e.target.value))}
+                        onChange={(e) => updateStyleSetting('padding', parseInt(e.target.value) || 0)}
                         className="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-red-500"
+                        title="Set to 0 for edge-to-edge printing"
                       />
                     </div>
                   </div>
@@ -2107,6 +2235,13 @@ File: ${fileName}`
                 </div>
                 <div className="flex gap-2">
                   <button
+                    onClick={resetLayout}
+                    className="px-2 py-1 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 border border-red-200 rounded text-xs font-bold transition-colors mr-2 flex items-center gap-1"
+                    title="Reset all element positions to default"
+                  >
+                    ⌖ Reset Layout
+                  </button>
+                  <button
                     onClick={() => setLabelConfig(prev => ({ ...prev, width: prev.width * 1.1, height: prev.height * 1.1 }))}
                     className="p-1 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded"
                     title="Zoom In"
@@ -2133,15 +2268,24 @@ File: ${fileName}`
                   onMouseMove={handleMouseMove}
                   onMouseUp={handleMouseUp}
                   onMouseLeave={handleMouseUp}
-                  className={`max-w-full max-h-full border-2 border-gray-300 bg-white shadow-xl rounded-lg ${dragState.isDragging ? 'cursor-grabbing' : 'cursor-default'}`}
-                  style={{ maxWidth: '100%', height: 'auto' }}
+                  className={`max-w-full max-h-full bg-white shadow-xl ${dragState.isDragging ? 'cursor-grabbing' : 'cursor-default'}`}
+                  style={{ 
+                    maxWidth: '100%', 
+                    maxHeight: '320px', // Pinipigilan nitong lumaki nang sobra sa screen
+                    width: 'auto', 
+                    height: 'auto',
+                    objectFit: 'contain'
+                  }}
                 />
                 {/* Ruler guides */}
-                <div className="absolute -top-4 left-0 right-0 h-3 bg-gray-200 rounded-t flex items-center justify-center text-xs text-gray-500">
-                  {labelConfig.width}px
+                <div className="absolute -top-6 left-0 right-0 h-6 bg-blue-100 border-2 border-b-0 border-blue-300 rounded-t-lg flex items-center justify-center text-[11px] text-blue-800 font-bold shadow-sm">
+                  Width: {Math.round((labelConfig.width / exportDPI) * 25.4)}mm ({labelConfig.width}px)
                 </div>
-                <div className="absolute -left-4 top-0 bottom-0 w-3 bg-gray-200 rounded-l flex items-center justify-center text-xs text-gray-500 transform -rotate-40">
-                  {labelConfig.height}px
+                <div className="absolute -left-6 top-0 bottom-0 w-6 bg-blue-100 border-2 border-r-0 border-blue-300 rounded-l-lg flex items-center justify-center text-[11px] text-blue-800 font-bold shadow-sm">
+                  {/* FIX: -rotate-90 para perpektong nakatayo ang text */}
+                  <span className="-rotate-90 whitespace-nowrap">
+                    Height: {Math.round((labelConfig.height / exportDPI) * 25.4)}mm ({labelConfig.height}px)
+                  </span>
                 </div>
               </div>
             </div>

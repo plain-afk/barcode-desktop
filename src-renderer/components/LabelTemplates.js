@@ -2,8 +2,8 @@
 export const labelTemplates = {
   standard: {
     name: 'Standard Product Label',
-    width: 400,
-    height: 300,
+    width: 430,
+    height: 330,
     title: 'Product Label',
     subtitle: '',
     companyName: 'AIM Inc.',
@@ -113,6 +113,15 @@ export const labelTemplates = {
 
 // Printer paper sizes (in mm and inches)
 export const paperSizes = {
+
+  '80x80': {
+    name: 'Square Box (80x80mm)',
+    widthMm: 80,
+    heightMm: 80,
+    widthPx: 639,
+    heightPx: 639
+  },
+  
   // Standard sizes
   '4x3': { 
     name: '4" x 3" (Standard)', 

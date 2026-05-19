@@ -1,6 +1,6 @@
 {
   "name": "barcode-desktop",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "description": "Professional desktop barcode manager with 70+ barcode types, JSON database, and PNG export",
   "main": "src-electron/main.js",
   "author": "Barcode Manager Team",
